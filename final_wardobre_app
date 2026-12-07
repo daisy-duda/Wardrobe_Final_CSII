@@ -1,0 +1,292 @@
+import pygame
+import sys
+
+pygame.init()
+WIDTH, HEIGHT = 1000, 650
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Werdrobe - Virtual Closet")
+clock = pygame.time.Clock()
+
+BEIGE = (247, 243, 237)
+WHITE = (255, 252, 248)
+PINK = (232, 196, 196)
+DARK_PINK = (184, 130, 137)
+BROWN = (74, 65, 61)
+GREY = (151, 139, 131)
+LIGHT_PINK = (249, 235, 232)
+BORDER = (231, 222, 214)
+GREEN = (143, 164, 143)
+
+font = pygame.font.SysFont("arial", 18)
+small = pygame.font.SysFont("arial", 14)
+title = pygame.font.SysFont("arial", 34, bold=True)
+heading = pygame.font.SysFont("arial", 22, bold=True)
+
+# Item format: [code, name, category, colour, privacy]
+clothes = [
+    ["WD-001", "Pink cardigan", "Tops", (213, 165, 165), "Private"],
+    ["WD-002", "Blue jeans", "Bottoms", (119, 143, 166), "Private"],
+    ["WD-003", "Cream tote bag", "Accessories", (202, 184, 153), "Public"],
+    ["WD-004", "Lilac dress", "Dresses", (194, 180, 202), "Private"],
+    ["WD-005", "White sneakers", "Shoes", (220, 216, 207), "Public"]
+]
+friends = [
+    ["FR-014", "Linen shirt", "Tops", (215, 202, 178), "Mia"],
+    ["FR-021", "Mini black bag", "Accessories", (88, 83, 82), "Sofia"],
+    ["FR-032", "Blue skirt", "Bottoms", (151, 174, 194), "Alex"]
+]
+requests = []
+categories = ["All", "Tops", "Bottoms", "Dresses", "Shoes", "Accessories"]
+page = "Closet"
+category_filter = "All"
+selected = None
+next_code = 6
+notice = "Welcome to your digital wardrobe!"
+notice_time = 180
+
+def label(words, x, y, use_font=font, colour=BROWN):
+    screen.blit(use_font.render(str(words), True, colour), (x, y))
+
+
+def panel(x, y, w, h, colour=WHITE, border=BORDER):
+    pygame.draw.rect(screen, colour, (x, y, w, h), border_radius=12)
+    if border:
+        pygame.draw.rect(screen, border, (x, y, w, h), 1, border_radius=12)
+
+
+def button(words, x, y, w, h, active=False):
+    panel(x, y, w, h, PINK if active else WHITE)
+    image = small.render(words, True, BROWN)
+    screen.blit(image, image.get_rect(center=(x + w // 2, y + h // 2)))
+
+
+def clothing_icon(cx, cy, colour, kind):
+    # Icons are made from basic Pygame shapes.
+    if kind == "Shoes":
+        pygame.draw.ellipse(screen, colour, (cx - 34, cy - 8, 68, 28))
+        pygame.draw.line(screen, WHITE, (cx - 22, cy + 10), (cx + 23, cy + 10), 3)
+    elif kind == "Accessories":
+        pygame.draw.rect(screen, colour, (cx - 27, cy - 20, 54, 45), border_radius=7)
+        pygame.draw.arc(screen, DARK_PINK, (cx - 17, cy - 39, 34, 35), 3.1, 6.2, 4)
+    elif kind == "Bottoms":
+        pygame.draw.rect(screen, colour, (cx - 24, cy - 25, 48, 20))
+        pygame.draw.rect(screen, colour, (cx - 24, cy - 7, 19, 42))
+        pygame.draw.rect(screen, colour, (cx + 5, cy - 7, 19, 42))
+    elif kind == "Dresses":
+        pygame.draw.rect(screen, colour, (cx - 15, cy - 27, 30, 22))
+        pygame.draw.polygon(screen, colour, [(cx - 15, cy - 8), (cx + 15, cy - 8),
+                                             (cx + 32, cy + 34), (cx - 32, cy + 34)])
+    else:
+        # Simple shirt: body, sleeves, and collar.
+        pygame.draw.rect(screen, colour, (cx - 22, cy - 19, 44, 53))
+        pygame.draw.polygon(screen, colour, [(cx - 22, cy - 17), (cx - 40, cy - 5),
+                                             (cx - 30, cy + 13), (cx - 18, cy + 5)])
+        pygame.draw.polygon(screen, colour, [(cx + 22, cy - 17), (cx + 40, cy - 5),
+                                             (cx + 30, cy + 13), (cx + 18, cy + 5)])
+        pygame.draw.circle(screen, WHITE, (cx, cy - 18), 7)
+
+
+def sidebar():
+    panel(20, 20, 210, 610)
+    label("werdrobe", 43, 43, title, DARK_PINK)
+    label("YOUR DIGITAL CLOSET", 45, 87, small, GREY)
+    pygame.draw.line(screen, BORDER, (42, 120), (208, 120), 2)
+
+    links = [("Closet", "Your clothing"), ("Community", "Friends' pieces"),
+             ("Borrowing", "Your requests")]
+    y = 145
+    for name, description in links:
+        if page == name:
+            panel(35, y, 180, 60, LIGHT_PINK, None)
+        label(name, 50, y + 8, font, DARK_PINK if page == name else BROWN)
+        label(description, 50, y + 33, small, GREY)
+        y += 75
+
+    panel(35, 535, 180, 70, BEIGE, None)
+    label("A little reminder", 49, 547, small, DARK_PINK)
+    label("Wear what you love.", 49, 570, small)
+
+
+def header(main, subtitle):
+    label(main, 260, 35, title)
+    label(subtitle, 263, 80, font, GREY)
+    pygame.draw.line(screen, BORDER, (260, 120), (970, 120), 2)
+
+
+def item_card(item, x, y, is_friend=False):
+    panel(x, y, 165, 220)
+    panel(x + 10, y + 10, 145, 105, BEIGE, None)
+    clothing_icon(x + 82, y + 62, item[3], item[2])
+    label(item[1], x + 12, y + 125, font)
+    label(item[2], x + 12, y + 153, small, GREY)
+    if is_friend:
+        label("Shared by " + item[4], x + 12, y + 183, small, GREY)
+    else:
+        label(item[0], x + 12, y + 190, small, DARK_PINK)
+        label(item[4], x + 103, y + 190, small, GREEN if item[4] == "Public" else GREY)
+
+
+def closet_page():
+    header("Your wardrobe", "A home for every piece you own.")
+    panel(260, 140, 710, 65)
+    label(str(len(clothes)) + " pieces in your closet", 280, 151, heading)
+    label("Every item has its own unique identification code.", 280, 179, small, GREY)
+    button("+ Add a piece", 820, 153, 130, 38, True)
+
+    x = 262
+    for cat in categories:
+        w = 95 if cat == "Accessories" else (75 if cat == "Bottoms" else 65)
+        button(cat, x, 220, w, 32, category_filter == cat)
+        x += w + 7
+
+    shown = [item for item in clothes if category_filter == "All" or item[2] == category_filter]
+    for i, item in enumerate(shown[:8]):
+        item_card(item, 262 + (i % 4) * 177, 270 + (i // 4) * 230)
+
+    label("Click a clothing card to change its privacy setting.", 263, 625, small, GREY)
+
+def community_page():
+    header("Community closet", "Discover pieces your friends are happy to share.")
+    panel(260, 140, 710, 65)
+    label("Friends' shared pieces", 280, 151, heading)
+    label("Click REQUEST below an item to ask to borrow it.", 280, 179, small, GREY)
+
+    for i, item in enumerate(friends):
+        x = 262 + i * 180
+        item_card(item, x, 235, True)
+        button("Request to borrow", x + 7, 465, 151, 34, True)
+    label("Your friend can respond to your request.", 263, 530, small, GREY)
+
+
+def borrowing_page():
+    header("Borrowing requests", "Keep track of the pieces you have asked to borrow.")
+    panel(260, 140, 710, 65)
+    label(str(len(requests)) + " requests sent", 280, 151, heading)
+    label("Your requests will appear below.", 280, 179, small, GREY)
+    if not requests:
+        panel(260, 230, 710, 130)
+        label("No requests yet!", 290, 265, heading, DARK_PINK)
+        label("Visit the Community page to borrow a friend's item.", 290, 302, font, GREY)
+    else:
+        y = 230
+        for request in requests:
+            panel(260, y, 710, 55)
+            label(request, 280, y + 17)
+            label("PENDING", 865, y + 19, small, DARK_PINK)
+            y += 65
+
+
+def add_item():
+    global next_code, notice, notice_time
+    examples = [
+        ("Soft pink top", "Tops", (222, 180, 183)),
+        ("Wide-leg trousers", "Bottoms", (164, 157, 148)),
+        ("Party dress", "Dresses", (190, 167, 190)),
+        ("Everyday flats", "Shoes", (193, 177, 156)),
+        ("Mini shoulder bag", "Accessories", (177, 145, 139))
+    ]
+    name, kind, colour = examples[(next_code - 1) % len(examples)]
+    code = "WD-" + str(next_code).zfill(3)
+    clothes.append([code, name, kind, colour, "Private"])
+    notice = name + " added! Code: " + code
+    notice_time = 180
+    next_code += 1
+
+
+def main():
+    global page, category_filter, selected, notice, notice_time
+    running = True
+    while running:
+        screen.fill(BEIGE)
+        sidebar()
+
+        if page == "Closet":
+            closet_page()
+        elif page == "Community":
+            community_page()
+        else:
+            borrowing_page()
+
+        if notice_time > 0:
+            panel(650, 590, 320, 40, LIGHT_PINK, None)
+            label(notice, 665, 602, small, DARK_PINK)
+            notice_time -= 1
+
+        if selected is not None:
+            shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            shade.fill((40, 30, 30, 100))
+            screen.blit(shade, (0, 0))
+            panel(320, 220, 360, 220)
+            label("Clothing item", 350, 245, heading)
+            label(selected[1], 350, 285)
+            label("Code: " + selected[0], 350, 315, small, DARK_PINK)
+            label("Visibility: " + selected[4], 350, 340, small, GREY)
+            button("Make public" if selected[4] == "Private" else "Make private", 350, 385, 135, 35, True)
+            button("Close", 540, 385, 90, 35)
+
+        pygame.display.flip()
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                if selected is not None:
+                    selected = None
+                else:
+                    running = False
+
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                mx, my = event.pos
+
+                if selected is not None:
+                    if 350 <= mx <= 485 and 385 <= my <= 420:
+                        selected[4] = "Public" if selected[4] == "Private" else "Private"
+                        notice = selected[1] + " is now " + selected[4].lower() + "."
+                        notice_time = 180
+                        selected = None
+                    elif 540 <= mx <= 630 and 385 <= my <= 420:
+                        selected = None
+                    continue
+
+                if 35 <= mx <= 215:
+                    if 145 <= my <= 205:
+                        page = "Closet"
+                    elif 220 <= my <= 280:
+                        page = "Community"
+                    elif 295 <= my <= 355:
+                        page = "Borrowing"
+
+                if page == "Closet":
+                    if 820 <= mx <= 950 and 153 <= my <= 191:
+                        add_item()
+
+                    x = 262
+                    for cat in categories:
+                        w = 95 if cat == "Accessories" else (75 if cat == "Bottoms" else 65)
+                        if x <= mx <= x + w and 220 <= my <= 252:
+                            category_filter = cat
+                        x += w + 7
+
+                    shown = [item for item in clothes if category_filter == "All" or item[2] == category_filter]
+                    for i, item in enumerate(shown[:8]):
+                        card_x = 262 + (i % 4) * 177
+                        card_y = 270 + (i // 4) * 230
+                        if card_x <= mx <= card_x + 165 and card_y <= my <= card_y + 220:
+                            selected = item
+
+                elif page == "Community":
+                    for i, item in enumerate(friends):
+                        card_x = 262 + i * 180
+                        if card_x + 7 <= mx <= card_x + 158 and 465 <= my <= 499:
+                            requests.append(item[1] + " from " + item[4] + " (" + item[0] + ")")
+                            notice = "Borrowing request sent!"
+                            notice_time = 180
+
+        clock.tick(60)
+
+pygame.quit()
+sys.exit()
+
+if __name__ == "__main__":
+    main()
